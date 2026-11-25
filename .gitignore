@@ -1,0 +1,9 @@
+.env
+*.env
+certs/
+venv/
+__pycache__/
+*.pyc
+*.joblib
+*.pkl
+.DS_Store
