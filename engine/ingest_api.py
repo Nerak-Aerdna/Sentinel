@@ -15,6 +15,9 @@ PGCRYPTO_KEY = os.getenv("PGCRYPTO_KEY")
 
 app = FastAPI(title="SENTINEL Debian Core Ingest API", version="1.0.0")
 
+from engine.audit_router import router as audit_router
+app.include_router(audit_router)
+
 class SensorItem(BaseModel):
     device_id: str
     metric: str
