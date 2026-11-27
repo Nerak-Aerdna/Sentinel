@@ -119,3 +119,87 @@ def explain_temperature(
         source_host=source_host,
         process_snapshot=recent_procs if recent_procs else None,
     )
+
+
+@router.get("/dashboard/status")
+def get_dashboard_status(
+    source_host: str = Query("debian-vitalsync", description="Host objetivo para procesos"),
+    threshold_c: float = Query(45.0, description="Umbral térmico de referencia"),
+):
+    conn = get_db_conn()
+    try:
+        with conn.cursor() as cur:
+            # 1. Última lectura de cada sensor registrado
+            cur.execute("""
+                SELECT DISTINCT ON (device_id)
+                    device_id,
+                    COALESCE(value_numeric, raw_value::double precision) AS value,
+                    measured_at
+                FROM sensor_readings
+                ORDER BY device_id, measured_at DESC;
+            """)
+            sensors = {
+                r[0]: {
+                    "value": float(r[1]) if r[1] is not None else 0.0,
+                    "measured_at": r[2].isoformat() if r[2] else None,
+                }
+                for r in cur.fetchall()
+            }
+
+            # 2. Últimos 5 eventos / alertas clasificados
+            cur.execute("""
+                SELECT event_id, occurred_at, event_type, severity, risk_score,
+                       description, root_cause_analysis
+                FROM events
+                ORDER BY occurred_at DESC
+                LIMIT 5;
+            """)
+            recent_events = [
+                {
+                    "event_id": str(r[0]),
+                    "occurred_at": r[1].isoformat() if r[1] else None,
+                    "event_type": r[2],
+                    "severity": r[3],
+                    "risk_score": float(r[4]) if r[4] is not None else 0.0,
+                    "description": r[5],
+                    "root_cause_analysis": r[6],
+                }
+                for r in cur.fetchall()
+            ]
+
+            # 3. Últimos 5 procesos auditados en el servidor
+            cur.execute("""
+                SELECT captured_at, source_host, pid, process_name, command_line,
+                       username, user_uid, privilege_level, working_dir, target_paths,
+                       purpose_inferred, cpu_percent, mem_percent, io_read_mb, io_write_mb,
+                       net_connections
+                FROM server_process_audit
+                WHERE source_host = %s
+                ORDER BY captured_at DESC, cpu_percent DESC
+                LIMIT 5;
+            """, (source_host,))
+            cols = [d[0] for d in cur.description]
+            top_processes = []
+            for r in cur.fetchall():
+                item = dict(zip(cols, r))
+                item["captured_at"] = item["captured_at"].isoformat()
+                top_processes.append(item)
+
+        current_temp = sensors.get("TEMP-01", {}).get("value", 25.0)
+        thermal_diagnosis = analyze_thermal_event(
+            temperature_c=current_temp,
+            threshold_c=threshold_c,
+            source_host=source_host,
+            process_snapshot=top_processes if top_processes else None,
+        )
+
+        return {
+            "status": "online",
+            "source_host": source_host,
+            "sensors": sensors,
+            "thermal_diagnosis": thermal_diagnosis,
+            "top_processes": top_processes,
+            "recent_events": recent_events,
+        }
+    finally:
+        conn.close()

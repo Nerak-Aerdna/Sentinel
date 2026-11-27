@@ -1,0 +1,531 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SENTINEL Debian Core Ingest API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/system-audit": {
+      "post": {
+        "tags": [
+          "Server Audit & Explainable AI"
+        ],
+        "summary": "Ingest System Audit",
+        "operationId": "ingest_system_audit_api_v1_system_audit_post",
+        "parameters": [
+          {
+            "name": "X-API-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "X-Api-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditBatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/explain-temperature": {
+      "get": {
+        "tags": [
+          "Server Audit & Explainable AI"
+        ],
+        "summary": "Explain Temperature",
+        "operationId": "explain_temperature_api_v1_ai_explain_temperature_get",
+        "parameters": [
+          {
+            "name": "temperature_c",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "description": "Temperatura actual en °C (ej. desde TEMP-01)",
+              "title": "Temperature C"
+            },
+            "description": "Temperatura actual en °C (ej. desde TEMP-01)"
+          },
+          {
+            "name": "threshold_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "description": "Umbral térmico configurado",
+              "default": 45.0,
+              "title": "Threshold C"
+            },
+            "description": "Umbral térmico configurado"
+          },
+          {
+            "name": "source_host",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Host objetivo",
+              "default": "debian-vitalsync",
+              "title": "Source Host"
+            },
+            "description": "Host objetivo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/status": {
+      "get": {
+        "tags": [
+          "Server Audit & Explainable AI"
+        ],
+        "summary": "Get Dashboard Status",
+        "operationId": "get_dashboard_status_api_v1_dashboard_status_get",
+        "parameters": [
+          {
+            "name": "source_host",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Host objetivo para procesos",
+              "default": "debian-vitalsync",
+              "title": "Source Host"
+            },
+            "description": "Host objetivo para procesos"
+          },
+          {
+            "name": "threshold_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "description": "Umbral térmico de referencia",
+              "default": 45.0,
+              "title": "Threshold C"
+            },
+            "description": "Umbral térmico de referencia"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/telemetry": {
+      "post": {
+        "summary": "Ingest Telemetry",
+        "operationId": "ingest_telemetry_api_v1_telemetry_post",
+        "parameters": [
+          {
+            "name": "x-sentinel-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "title": "X-Sentinel-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryBatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AuditBatchIn": {
+        "properties": {
+          "source_host": {
+            "type": "string",
+            "title": "Source Host",
+            "default": "debian-vitalsync"
+          },
+          "processes": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessSnapshotIn"
+            },
+            "type": "array",
+            "title": "Processes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "processes"
+        ],
+        "title": "AuditBatchIn"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ProcessSnapshotIn": {
+        "properties": {
+          "captured_at": {
+            "type": "string",
+            "title": "Captured At"
+          },
+          "source_host": {
+            "type": "string",
+            "title": "Source Host",
+            "default": "debian-vitalsync"
+          },
+          "pid": {
+            "type": "integer",
+            "title": "Pid"
+          },
+          "process_name": {
+            "type": "string",
+            "title": "Process Name"
+          },
+          "command_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Line"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "user_uid": {
+            "type": "integer",
+            "title": "User Uid"
+          },
+          "privilege_level": {
+            "type": "string",
+            "title": "Privilege Level"
+          },
+          "working_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Working Dir"
+          },
+          "target_paths": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Target Paths"
+          },
+          "purpose_inferred": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose Inferred"
+          },
+          "cpu_percent": {
+            "type": "number",
+            "title": "Cpu Percent"
+          },
+          "mem_percent": {
+            "type": "number",
+            "title": "Mem Percent"
+          },
+          "io_read_mb": {
+            "type": "number",
+            "title": "Io Read Mb",
+            "default": 0.0
+          },
+          "io_write_mb": {
+            "type": "number",
+            "title": "Io Write Mb",
+            "default": 0.0
+          },
+          "net_connections": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Net Connections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "captured_at",
+          "pid",
+          "process_name",
+          "username",
+          "user_uid",
+          "privilege_level",
+          "cpu_percent",
+          "mem_percent"
+        ],
+        "title": "ProcessSnapshotIn"
+      },
+      "SensorItem": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "metric": {
+            "type": "string",
+            "title": "Metric"
+          },
+          "value_numeric": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Numeric"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "raw_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Value"
+          },
+          "quality": {
+            "type": "string",
+            "title": "Quality",
+            "default": "valid"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "UNO_R3"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "metric"
+        ],
+        "title": "SensorItem"
+      },
+      "TelemetryBatchIn": {
+        "properties": {
+          "source_device": {
+            "type": "string",
+            "title": "Source Device"
+          },
+          "protocol_version": {
+            "type": "string",
+            "title": "Protocol Version",
+            "default": "v1.0"
+          },
+          "sequence_number": {
+            "type": "integer",
+            "title": "Sequence Number"
+          },
+          "measured_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Measured At"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/SensorItem"
+            },
+            "type": "array",
+            "title": "Readings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_device",
+          "sequence_number",
+          "measured_at",
+          "readings"
+        ],
+        "title": "TelemetryBatchIn"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

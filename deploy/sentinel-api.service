@@ -1,0 +1,18 @@
+[Unit]
+Description=SentinelD Core FastAPI & AI Engine
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sentinel
+Group=sentinel
+WorkingDirectory=/opt/SentinelD
+EnvironmentFile=/opt/SentinelD/.env
+Environment=PYTHONPATH=/opt/SentinelD
+ExecStart=/opt/SentinelD/venv/bin/uvicorn engine.ingest_api:app --host 0.0.0.0 --port 8443 --ssl-keyfile /opt/SentinelD/certs/server.key --ssl-certfile /opt/SentinelD/certs/server.crt
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
