@@ -1,3 +1,4 @@
+from engine.host_telemetry import get_internal_temperatures, analyze_network_destinations
 import os
 import json
 from typing import Any, Dict, List, Optional
@@ -190,11 +191,17 @@ def get_dashboard_status(
             process_snapshot=top_processes if top_processes else None,
         )
 
+        host_telemetry = {
+            "internal_temperatures": get_internal_temperatures(),
+            "network_audit": analyze_network_destinations(top_processes),
+        }
+
         return {
             "status": "online",
             "source_host": source_host,
             "sensors": sensors,
             "thermal_diagnosis": thermal_diagnosis,
+            "host_telemetry": host_telemetry,
             "top_processes": top_processes,
             "recent_events": recent_events,
         }
