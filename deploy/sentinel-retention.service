@@ -1,0 +1,10 @@
+[Unit]
+Description=Sentinel Debian - Limpieza de retencion PostgreSQL
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=sentinel
+WorkingDirectory=/opt/SentinelD
+EnvironmentFile=/opt/SentinelD/.env
+ExecStart=/opt/SentinelD/venv/bin/python3 /opt/SentinelD/engine/db_retention.py

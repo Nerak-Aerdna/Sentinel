@@ -1,0 +1,11 @@
+[Unit]
+Description=Sentinel Debian - Motor de Riesgo e IA Predictiva
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=sentinel
+WorkingDirectory=/opt/SentinelD
+EnvironmentFile=/opt/SentinelD/.env
+Environment=PYTHONPATH=/opt/SentinelD
+ExecStart=/opt/SentinelD/venv/bin/python3 /opt/SentinelD/engine/risk_and_ai.py

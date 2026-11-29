@@ -1,0 +1,10 @@
+[Unit]
+Description=Ejecutar motor de IA Sentinel cada 2 minutos
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+Unit=sentinel-ai.service
+
+[Install]
+WantedBy=timers.target
