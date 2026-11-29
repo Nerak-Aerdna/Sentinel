@@ -11,10 +11,7 @@ load_dotenv()
 
 router = APIRouter(prefix="/api/v1", tags=["Server Audit & Explainable AI"])
 
-def verify_ingest_token(x_api_token: str = Header(..., alias="X-API-Token")):
-    expected = os.getenv("API_INGEST_TOKEN")
-    if not expected or x_api_token != expected:
-        raise HTTPException(status_code=401, detail="Token de ingesta inválido o ausente.")
+from engine.security import verify_device_token as verify_ingest_token
 
 def get_db_conn():
     return psycopg.connect(

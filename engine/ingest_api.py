@@ -4,11 +4,12 @@ from typing import List, Optional
 import psycopg
 import joblib
 import pandas as pd
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
 load_dotenv()
+from engine.security import verify_device_token
 
 API_TOKEN = os.getenv("API_INGEST_TOKEN")
 PGCRYPTO_KEY = os.getenv("PGCRYPTO_KEY")
@@ -48,9 +49,7 @@ def health_check():
     return {"status": "online", "tls": True, "target": "VitalSync Monitor"}
 
 @app.post("/api/v1/telemetry")
-def ingest_telemetry(batch: TelemetryBatchIn, x_sentinel_token: str = Header(None)):
-    if x_sentinel_token != API_TOKEN:
-        raise HTTPException(status_code=401, detail="Token de autenticación inválido")
+def ingest_telemetry(batch: TelemetryBatchIn, device_id: str = Depends(verify_device_token)):
 
     payload_str = json.dumps(batch.model_dump(mode="json"), sort_keys=True)
     payload_hash = hashlib.sha256(payload_str.encode()).hexdigest()
