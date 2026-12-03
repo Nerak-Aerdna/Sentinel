@@ -1,4 +1,4 @@
-# SENTINEL Debian — Núcleo de Datos, Seguridad e IA (SentinelD)
+# SENTINEL Debian
 
 Módulo central de ingesta segura, persistencia cifrada y detección de anomalías físicas/lógicas para la supervisión del servidor Debian (**VitalSync**).
 
