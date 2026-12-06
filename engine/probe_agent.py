@@ -40,7 +40,7 @@ def send_snapshot() -> bool:
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "X-Device-ID": HOST_ID, "X-API-Token": API_TOKEN,
+            "X-Device-ID": SOURCE_HOST, "X-API-Token": API_TOKEN,
         },
         method="POST",
     )
