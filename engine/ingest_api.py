@@ -117,3 +117,74 @@ def ingest_telemetry(batch: TelemetryBatchIn, device_id: str = Depends(verify_de
         return {"status": "accepted", "payload_hash": payload_hash, "risk_score": risk_score, "veto": veto}
     finally:
         conn.close()
+
+
+class SensorV2Item(BaseModel):
+    model: str
+    type: str
+    value: Optional[float] = None
+    unit: Optional[str] = None
+    status: str = "ok"
+    sensor_id: Optional[str] = None
+
+class CoolingV2(BaseModel):
+    mode: str = "automatic"
+
+class TelemetryV2In(BaseModel):
+    project: str = "sentinel_debian"
+    version: str = "2.0"
+    device: str = "arduino_uno_q"
+    timestamp: datetime
+    sensors: List[SensorV2Item]
+    cooling: Optional[CoolingV2] = None
+
+MODEL_TO_DEVICE_ID = {
+    "DS18B20": "TEMP-01",
+    "DHT11": "DHT11-01",
+    "MPU6050": "MPU6050-01",
+    "REED SWITCH": "REED-01",
+    "DS1302": "RTC-01",
+}
+
+@app.post("/api/v1/telemetry/v2")
+def ingest_telemetry_v2(payload_v2: TelemetryV2In, device_id: str = Depends(verify_device_token)):
+    conn = get_conn()
+    inserted = 0
+    try:
+        with conn.cursor() as cur:
+            for s in payload_v2.sensors:
+                model_key = s.model.strip().upper()
+                if model_key == "REED SWITCH" and s.sensor_id == "door_02":
+                    mapped_id = "REED-02"
+                else:
+                    mapped_id = MODEL_TO_DEVICE_ID.get(model_key, s.model[:32])
+
+                cur.execute("""
+                    INSERT INTO sensor_readings (device_id, measured_at, metric, value_numeric, unit, raw_value, quality, source)
+                    VALUES (%s, %s, %s, %s, %s, NULL, %s, %s);
+                """, (
+                    mapped_id,
+                    payload_v2.timestamp,
+                    s.type,
+                    s.value,
+                    s.unit,
+                    "valid" if s.status == "ok" else s.status,
+                    payload_v2.device,
+                ))
+                inserted += 1
+
+            if payload_v2.cooling:
+                cur.execute("""
+                    INSERT INTO controller_states (recorded_at, selected_profile, thermal_state, fan_command, buzzer_state, led_state)
+                    VALUES (%s, %s, 'normal', 0, false, 'green');
+                """, (payload_v2.timestamp, payload_v2.cooling.mode.upper()))
+
+        conn.commit()
+        return {
+            "status": "accepted_v2",
+            "device": payload_v2.device,
+            "readings_inserted": inserted,
+            "cooling_mode": payload_v2.cooling.mode if payload_v2.cooling else None,
+        }
+    finally:
+        conn.close()

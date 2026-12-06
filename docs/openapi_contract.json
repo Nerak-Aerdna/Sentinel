@@ -284,6 +284,76 @@
           }
         }
       }
+    },
+    "/api/v1/telemetry/v2": {
+      "post": {
+        "summary": "Ingest Telemetry V2",
+        "operationId": "ingest_telemetry_v2_api_v1_telemetry_v2_post",
+        "parameters": [
+          {
+            "name": "X-API-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Token"
+            }
+          },
+          {
+            "name": "X-Device-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -308,6 +378,17 @@
           "processes"
         ],
         "title": "AuditBatchIn"
+      },
+      "CoolingV2": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "default": "automatic"
+          }
+        },
+        "type": "object",
+        "title": "CoolingV2"
       },
       "HTTPValidationError": {
         "properties": {
@@ -495,6 +576,62 @@
         ],
         "title": "SensorItem"
       },
+      "SensorV2Item": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "ok"
+          },
+          "sensor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensor Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "type"
+        ],
+        "title": "SensorV2Item"
+      },
       "TelemetryBatchIn": {
         "properties": {
           "source_device": {
@@ -531,6 +668,53 @@
           "readings"
         ],
         "title": "TelemetryBatchIn"
+      },
+      "TelemetryV2In": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project",
+            "default": "sentinel_debian"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "default": "2.0"
+          },
+          "device": {
+            "type": "string",
+            "title": "Device",
+            "default": "arduino_uno_q"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "sensors": {
+            "items": {
+              "$ref": "#/components/schemas/SensorV2Item"
+            },
+            "type": "array",
+            "title": "Sensors"
+          },
+          "cooling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoolingV2"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "timestamp",
+          "sensors"
+        ],
+        "title": "TelemetryV2In"
       },
       "ValidationError": {
         "properties": {
