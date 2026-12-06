@@ -44,6 +44,17 @@ def get_conn():
         password=os.getenv("DB_PASSWORD")
     )
 
+
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 @app.get("/health")
 def health_check():
     return {"status": "online", "tls": True, "target": "VitalSync Monitor"}
