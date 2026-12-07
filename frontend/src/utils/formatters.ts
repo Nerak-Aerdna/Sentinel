@@ -16,37 +16,41 @@ export function severityColors(severity: Severity): {
   border: string;
   bar: string;
   badge: string;
+  softBadge: string;
   label: string;
   humanLabel: string;
 } {
   switch (severity) {
     case 'critical':
       return {
-        text: 'text-[#EF4444]',
-        bg: 'bg-[#EF4444]/15',
-        border: 'border-[#EF4444]/60',
-        bar: 'bg-[#EF4444]',
+        text: 'text-[#DC2626]',
+        bg: 'bg-[#FEF2F2]',
+        border: 'border-[#FCA5A5]',
+        bar: 'bg-gradient-to-r from-[#EF4444] to-[#DC2626]',
         badge: 'bg-[#EF4444] text-white',
+        softBadge: 'bg-[#FEE2E2] text-[#B91C1C] border border-[#FECACA]',
         label: 'CRÍTICO',
         humanLabel: 'PELIGRO',
       };
     case 'warning':
       return {
-        text: 'text-[#F59E0B]',
-        bg: 'bg-[#F59E0B]/15',
-        border: 'border-[#F59E0B]/55',
-        bar: 'bg-[#F59E0B]',
-        badge: 'bg-[#F59E0B] text-[#0B0F19]',
+        text: 'text-[#D97706]',
+        bg: 'bg-[#FFFBEB]',
+        border: 'border-[#FCD34D]',
+        bar: 'bg-gradient-to-r from-[#F59E0B] to-[#D97706]',
+        badge: 'bg-[#F59E0B] text-white',
+        softBadge: 'bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]',
         label: 'ALERTA',
         humanLabel: 'PRECAUCIÓN',
       };
     default:
       return {
-        text: 'text-[#10B981]',
-        bg: 'bg-[#10B981]/15',
-        border: 'border-[#10B981]/45',
-        bar: 'bg-[#10B981]',
-        badge: 'bg-[#10B981] text-[#0B0F19]',
+        text: 'text-[#059669]',
+        bg: 'bg-[#ECFDF5]',
+        border: 'border-[#A7F3D0]',
+        bar: 'bg-gradient-to-r from-[#10B981] via-[#0EA5E9] to-[#6366F1]',
+        badge: 'bg-[#10B981] text-white',
+        softBadge: 'bg-[#D1FAE5] text-[#047857] border border-[#A7F3D0]',
         label: 'NORMAL',
         humanLabel: 'TODO BIEN',
       };
@@ -92,25 +96,25 @@ export function humanizeProcessName(processName: string): string {
   return FRIENDLY_PROCESS_NAMES[key] || processName;
 }
 
-export function humanizeTempTrend(deltaC: number): { text: string; color: string } {
-  if (deltaC > 0.3) return { text: '↑ Subiendo', color: 'text-[#F59E0B]' };
-  if (deltaC < -0.3) return { text: '↓ Bajando', color: 'text-[#10B981]' };
-  return { text: '→ Estable', color: 'text-slate-400' };
+export function humanizeTempTrend(deltaC: number): { text: string; color: string; bg: string } {
+  if (deltaC > 0.3) return { text: '↑ Subiendo', color: 'text-[#B45309]', bg: 'bg-[#FEF3C7]' };
+  if (deltaC < -0.3) return { text: '↓ Bajando', color: 'text-[#047857]', bg: 'bg-[#D1FAE5]' };
+  return { text: '→ Estable', color: 'text-[#4338CA]', bg: 'bg-[#EEF2FF]' };
 }
 
-export function humanizeFanSpeed(rpm: number): { label: string; color: string } {
-  if (rpm < 500) return { label: '¡Detenido!', color: 'text-[#EF4444]' };
-  if (rpm >= 2900) return { label: 'Máxima', color: 'text-[#F59E0B]' };
-  if (rpm >= 2200) return { label: 'Alta', color: 'text-[#38BDF8]' };
-  return { label: 'Normal', color: 'text-[#10B981]' };
+export function humanizeFanSpeed(rpm: number): { label: string; color: string; pillBg: string } {
+  if (rpm < 500) return { label: '¡Detenido!', color: 'text-[#DC2626]', pillBg: 'bg-[#FEE2E2]' };
+  if (rpm >= 2900) return { label: 'Máxima', color: 'text-[#B45309]', pillBg: 'bg-[#FEF3C7]' };
+  if (rpm >= 2200) return { label: 'Alta', color: 'text-[#0369A1]', pillBg: 'bg-[#E0F2FE]' };
+  return { label: 'Normal', color: 'text-[#047857]', pillBg: 'bg-[#D1FAE5]' };
 }
 
 export function humanizeVibration(status: Severity): { headline: string; sub: string } {
   if (status === 'critical') {
-    return { headline: '¡Golpe detectado!', sub: 'Revisar gabinete' };
+    return { headline: '¡Golpe detectado!', sub: 'Revisar el gabinete' };
   }
   if (status === 'warning') {
     return { headline: 'Vibración leve', sub: 'Movimiento inusual' };
   }
-  return { headline: 'Sin golpes', sub: 'Equipo estable' };
+  return { headline: 'Sin golpes', sub: 'Equipo firme y estable' };
 }

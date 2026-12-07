@@ -1,19 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   BrainCircuit,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
   Cpu,
   DoorClosed,
   DoorOpen,
   Droplets,
   Fan,
   Flame,
-  CheckCircle2,
+  Sparkles,
   Terminal,
   Thermometer,
 } from 'lucide-react';
-import type { DashboardSnapshot } from '../types/sentinel';
+import type { DashboardSnapshot, HistoryPoint, ThemeMode, ViewId } from '../types/sentinel';
 import {
   formatTimeShort,
   humanizeCauseType,
@@ -24,15 +28,30 @@ import {
   severityColors,
   tempToSeverity,
 } from '../utils/formatters';
+import { AreaChart } from './AreaChart';
+import { MetricRing } from './MetricRing';
+import { PulseWave } from './PulseWave';
 
 interface NocOverviewProps {
   snapshot: DashboardSnapshot;
+  history: HistoryPoint[];
   isAiLoading: boolean;
   showTechDetails: boolean;
+  theme: ThemeMode;
+  onSelectView: (v: ViewId) => void;
 }
 
 export const NocOverview: React.FC<NocOverviewProps> = React.memo(
-  ({ snapshot, isAiLoading, showTechDetails }) => {
+  ({ snapshot, history, isAiLoading, showTechDetails, theme, onSelectView }) => {
+    const [expandedPid, setExpandedPid] = useState<number | null>(null);
+    const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
+
+    const isDark = theme === 'dark';
+    const cardClass = isDark ? 'sentinel-card-dark' : 'sentinel-card-light';
+    const insetClass = isDark
+      ? 'bg-[#101326] border-[#252C52]'
+      : 'bg-[#F8FAFE] border-[#E6ECF7]';
+
     const tempSeverity = tempToSeverity(
       snapshot.server_temp_c,
       snapshot.threshold_warn_c,
@@ -40,16 +59,6 @@ export const NocOverview: React.FC<NocOverviewProps> = React.memo(
     );
     const tempColors = severityColors(tempSeverity);
     const tempTrend = humanizeTempTrend(snapshot.server_temp_delta_c);
-
-    // Rango visual de la barra térmica: 20°C a 52°C
-    const minScale = 20;
-    const maxScale = 52;
-    const clampPct = (val: number) =>
-      Math.min(100, Math.max(0, ((val - minScale) / (maxScale - minScale)) * 100));
-
-    const tempBarPct = clampPct(snapshot.server_temp_c);
-    const warnMarkerPct = clampPct(snapshot.threshold_warn_c);
-    const critMarkerPct = clampPct(snapshot.threshold_crit_c);
 
     const diag = snapshot.thermal_diagnosis;
     const diagColors = severityColors(diag.severity);
@@ -65,580 +74,631 @@ export const NocOverview: React.FC<NocOverviewProps> = React.memo(
     const top4Processes = snapshot.top_processes.slice(0, 4);
     const last3Events = snapshot.recent_events.slice(0, 3);
 
-    const deltaSign = snapshot.server_temp_delta_c > 0 ? '+' : '';
     const tempBadgeLabel =
       tempSeverity === 'critical'
-        ? 'MUY CALIENTE'
+        ? '¡Muy caliente!'
         : tempSeverity === 'warning'
-        ? 'TIBIO / AVISO'
-        : 'NORMAL';
+        ? 'Tibio · Aviso'
+        : 'Fresco · Normal';
+
+    const tempValues = history.map((h) => h.serverTemp);
+    const timeLabels = history.map((h) => h.time.slice(0, 5));
+
+    const chartStrokeStart =
+      tempSeverity === 'critical' ? '#F59E0B' : tempSeverity === 'warning' ? '#F59E0B' : '#7C3AED';
+    const chartStrokeEnd =
+      tempSeverity === 'critical' ? '#EF4444' : tempSeverity === 'warning' ? '#D97706' : '#0EA5E9';
 
     return (
-      <main className="h-[556px] w-[1024px] p-[10px] flex gap-[10px] overflow-hidden bg-[#0B0F19]">
-        {/* ====================================================================
-            COLUMNA IZQUIERDA (38% = 378px) — TEMPERATURA Y SEGURIDAD FÍSICA
-           ==================================================================== */}
-        <section className="w-[378px] shrink-0 h-[536px] flex flex-col gap-[10px]">
-          {/* 1. Tarjeta Temperatura del Servidor + Procesador */}
+      <div className="p-3.5 space-y-3.5">
+        {/* ================================================================
+            1. ASISTENTE IA — ¿QUÉ ESTÁ PASANDO? (Siempre visible arriba)
+           ================================================================ */}
+        <section
+          className={`${cardClass} overflow-hidden ${
+            diag.severity === 'critical'
+              ? '!border-[#EF4444] ring-2 ring-[#EF4444]/20'
+              : diag.severity === 'warning'
+              ? '!border-[#F59E0B]/70'
+              : ''
+          }`}
+        >
           <div
-            className={`h-[246px] rounded-lg bg-[#131A2A] border p-3 flex flex-col justify-between ${
-              tempSeverity === 'critical'
-                ? 'border-[#EF4444]'
-                : tempSeverity === 'warning'
-                ? 'border-[#F59E0B]/70'
-                : 'border-[#1F2A44]'
+            className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 ${
+              diag.severity === 'critical'
+                ? isDark
+                  ? 'bg-[#EF4444]/15 border-[#EF4444]/30'
+                  : 'bg-[#FEF2F2] border-[#FECACA]'
+                : diag.severity === 'warning'
+                ? isDark
+                  ? 'bg-[#F59E0B]/15 border-[#F59E0B]/30'
+                  : 'bg-[#FFFBEB] border-[#FDE68A]'
+                : isDark
+                ? 'bg-gradient-to-r from-[#5B21B6]/25 via-[#312E81]/25 to-[#0E7490]/20 border-[#262D52]'
+                : 'bg-gradient-to-r from-[#F5F3FF] via-[#EFF6FF] to-[#ECFEFF] border-[#E6ECF7]'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <Thermometer className={`w-4 h-4 ${tempColors.text}`} />
-                <span className="text-[11.5px] font-bold tracking-wide text-slate-200 uppercase">
-                  {showTechDetails ? 'TEMP-01 · DS18B20' : 'TEMPERATURA DEL SERVIDOR'}
-                </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <div
+                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                  diag.severity === 'critical'
+                    ? 'bg-[#EF4444] text-white'
+                    : diag.severity === 'warning'
+                    ? 'bg-[#F59E0B] text-white'
+                    : 'bg-gradient-to-br from-[#7C3AED] to-[#0EA5E9] text-white'
+                }`}
+              >
+                {isNormalDiag ? (
+                  <Sparkles className="w-3.5 h-3.5" />
+                ) : (
+                  <BrainCircuit className="w-3.5 h-3.5" />
+                )}
               </div>
               <span
-                className={`px-2 py-0.5 rounded text-[10.5px] font-extrabold ${
-                  tempColors.badge
-                } ${tempSeverity === 'critical' ? 'animate-noc-pulse' : ''}`}
+                className={`text-[12px] font-extrabold tracking-wide uppercase ${
+                  isDark ? 'text-white' : 'text-slate-800'
+                }`}
               >
-                {tempBadgeLabel}
+                {showTechDetails
+                  ? 'IA Explicable · Diagnóstico térmico'
+                  : '¿Qué está pasando ahora? · Asistente IA'}
               </span>
-            </div>
-
-            {/* Valor principal grande (legible a 1m) */}
-            <div className="flex items-baseline justify-between my-0.5">
-              <div className="flex items-baseline gap-1.5">
-                <span
-                  className={`font-mono font-extrabold text-[56px] leading-none tracking-tight tabular-nums ${tempColors.text}`}
-                >
-                  {snapshot.server_temp_c.toFixed(1)}
+              {isAiLoading && (
+                <span className="px-2 py-0.5 rounded-full bg-[#7C3AED]/20 text-[#7C3AED] text-[10px] font-bold animate-noc-pulse">
+                  Analizando...
                 </span>
-                <span className="font-mono text-[24px] font-bold text-slate-400">°C</span>
-              </div>
-
-              <div className="text-right">
-                {showTechDetails ? (
-                  <>
-                    <div className={`font-mono text-[13px] font-bold tabular-nums ${tempTrend.color}`}>
-                      {deltaSign}
-                      {snapshot.server_temp_delta_c.toFixed(1)}°C / 3s
-                    </div>
-                    <div className="font-mono text-[10px] text-slate-400 mt-0.5">
-                      UMBRAL IA ≥ {snapshot.threshold_crit_c}°C
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className={`text-[13.5px] font-bold ${tempTrend.color}`}>
-                      {tempTrend.text}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      Límite seguro: {snapshot.threshold_crit_c}°C
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Barra de progreso hacia umbrales 35°C / 42°C */}
-            <div className="space-y-1">
-              <div className="relative h-3.5 w-full rounded bg-[#0E1422] border border-[#1F2A44] overflow-hidden">
-                <div
-                  className={`h-full transition-[width] duration-500 ${tempColors.bar}`}
-                  style={{ width: `${tempBarPct}%` }}
-                />
-                <div
-                  className="absolute top-0 bottom-0 w-[2px] bg-[#F59E0B]"
-                  style={{ left: `${warnMarkerPct}%` }}
-                />
-                <div
-                  className="absolute top-0 bottom-0 w-[2px] bg-[#EF4444]"
-                  style={{ left: `${critMarkerPct}%` }}
-                />
-              </div>
-
-              <div className="relative h-4 text-[10.5px] font-medium text-slate-400 tabular-nums">
-                <span className="absolute left-0">{showTechDetails ? '20°C' : 'Fresco'}</span>
-                <span
-                  className="absolute -translate-x-1/2 text-[#F59E0B] font-bold"
-                  style={{ left: `${warnMarkerPct}%` }}
-                >
-                  35°C Aviso
-                </span>
-                <span
-                  className="absolute -translate-x-1/2 text-[#EF4444] font-bold"
-                  style={{ left: `${critMarkerPct}%` }}
-                >
-                  42°C Peligro
-                </span>
-                <span className="absolute right-0">52°C</span>
-              </div>
-            </div>
-
-            {/* Franja Procesador / CPU / Memoria */}
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#1F2A44]">
-              <div className="bg-[#0E1422] rounded px-2 py-1.5 border border-[#1F2A44]/80">
-                <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-400 uppercase">
-                  <Cpu className="w-3 h-3 text-[#38BDF8]" />
-                  <span>{showTechDetails ? 'CPU INT' : 'PROCESADOR'}</span>
-                </div>
-                <div
-                  className={`font-mono font-bold text-[18px] leading-tight tabular-nums ${
-                    snapshot.host_telemetry.cpu_temp_c >= 65
-                      ? 'text-[#EF4444]'
-                      : snapshot.host_telemetry.cpu_temp_c >= 55
-                      ? 'text-[#F59E0B]'
-                      : 'text-slate-100'
-                  }`}
-                >
-                  {snapshot.host_telemetry.cpu_temp_c.toFixed(1)}°C
-                </div>
-              </div>
-
-              <div className="bg-[#0E1422] rounded px-2 py-1.5 border border-[#1F2A44]/80">
-                <div className="text-[10px] font-semibold text-slate-400 uppercase">
-                  {showTechDetails ? 'CPU USO' : 'ESFUERZO'}
-                </div>
-                <div
-                  className={`font-mono font-bold text-[18px] leading-tight tabular-nums ${
-                    snapshot.host_telemetry.cpu_percent >= 80
-                      ? 'text-[#EF4444]'
-                      : snapshot.host_telemetry.cpu_percent >= 60
-                      ? 'text-[#F59E0B]'
-                      : 'text-[#10B981]'
-                  }`}
-                >
-                  {snapshot.host_telemetry.cpu_percent.toFixed(0)}%
-                </div>
-              </div>
-
-              <div className="bg-[#0E1422] rounded px-2 py-1.5 border border-[#1F2A44]/80">
-                <div className="text-[10px] font-semibold text-slate-400 uppercase">
-                  {showTechDetails ? 'RAM USO' : 'MEMORIA'}
-                </div>
-                <div className="font-mono font-bold text-[18px] leading-tight tabular-nums text-slate-100">
-                  {snapshot.host_telemetry.mem_percent.toFixed(0)}%
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Fila Compacta: Clima Sala + Ventiladores */}
-          <div className="h-[135px] grid grid-cols-2 gap-[10px]">
-            {/* Clima de la sala */}
-            <div className="rounded-lg bg-[#131A2A] border border-[#1F2A44] p-2.5 flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-200 tracking-wide uppercase">
-                  {showTechDetails ? 'DHT11-01' : 'CLIMA SALA'}
-                </span>
-                <Droplets className="w-4 h-4 text-[#38BDF8]" />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-baseline justify-between bg-[#0E1422] rounded px-2 py-1 border border-[#1F2A44]/70">
-                  <span className="text-[11px] text-slate-400">Ambiente</span>
-                  <span className="font-mono font-bold text-[19px] leading-none text-slate-100 tabular-nums">
-                    {snapshot.ambient_temp_c.toFixed(1)}
-                    <span className="text-[12px] text-slate-400 ml-0.5">°C</span>
-                  </span>
-                </div>
-                <div className="flex items-baseline justify-between bg-[#0E1422] rounded px-2 py-1 border border-[#1F2A44]/70">
-                  <span className="text-[11px] text-slate-400">Humedad</span>
-                  <span className="font-mono font-bold text-[19px] leading-none text-[#38BDF8] tabular-nums">
-                    {Math.round(snapshot.ambient_humidity_pct)}
-                    <span className="text-[12px] text-slate-400 ml-0.5">%</span>
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Ventiladores */}
-            <div className="rounded-lg bg-[#131A2A] border border-[#1F2A44] p-2.5 flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-200 tracking-wide uppercase">
-                  VENTILADORES
-                </span>
-                <div className="flex items-center gap-1 text-[10.5px] font-mono text-slate-400">
-                  <Fan className="w-3.5 h-3.5 text-[#10B981]" />
-                  {showTechDetails && <span className="tabular-nums">{snapshot.fan_pwm_pct}%</span>}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-baseline justify-between bg-[#0E1422] rounded px-2 py-1 border border-[#1F2A44]/70">
-                  <span className="text-[11px] text-slate-400">
-                    {showTechDetails ? 'FAN-01' : 'Entrada'}
-                  </span>
-                  {showTechDetails ? (
-                    <span className={`font-mono font-bold text-[16px] leading-none tabular-nums ${fan1Human.color}`}>
-                      {snapshot.fan1_rpm}
-                      <span className="text-[10px] text-slate-400 ml-1">RPM</span>
-                    </span>
-                  ) : (
-                    <span className={`font-bold text-[14px] leading-none ${fan1Human.color}`}>
-                      {fan1Human.label}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-baseline justify-between bg-[#0E1422] rounded px-2 py-1 border border-[#1F2A44]/70">
-                  <span className="text-[11px] text-slate-400">
-                    {showTechDetails ? 'FAN-02' : 'Salida'}
-                  </span>
-                  {showTechDetails ? (
-                    <span className={`font-mono font-bold text-[16px] leading-none tabular-nums ${fan2Human.color}`}>
-                      {snapshot.fan2_rpm}
-                      <span className="text-[10px] text-slate-400 ml-1">RPM</span>
-                    </span>
-                  ) : (
-                    <span className={`font-bold text-[14px] leading-none ${fan2Human.color}`}>
-                      {fan2Human.label}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Fila Seguridad Física: Puertas + Movimiento / Golpes */}
-          <div className="h-[135px] grid grid-cols-2 gap-[10px]">
-            {/* Puertas del gabinete */}
-            <div
-              className={`rounded-lg bg-[#131A2A] border p-2.5 flex flex-col justify-between ${
-                anyDoorOpen ? 'border-[#EF4444]' : 'border-[#1F2A44]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-200 tracking-wide uppercase">
-                  {showTechDetails ? 'PUERTAS · REED' : 'PUERTAS'}
-                </span>
-                {anyDoorOpen ? (
-                  <DoorOpen className="w-4 h-4 text-[#EF4444] animate-noc-pulse" />
-                ) : (
-                  <DoorClosed className="w-4 h-4 text-[#10B981]" />
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between bg-[#0E1422] rounded px-2 py-1.5 border border-[#1F2A44]/70">
-                  <span className="text-[11px] text-slate-400">
-                    {showTechDetails ? 'REED-01' : 'Frontal'}
-                  </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10.5px] font-extrabold ${
-                      snapshot.door_front_open
-                        ? 'bg-[#EF4444] text-white animate-noc-pulse'
-                        : 'bg-[#10B981]/20 text-[#10B981]'
-                    }`}
-                  >
-                    {snapshot.door_front_open ? '¡ABIERTA!' : 'CERRADA'}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between bg-[#0E1422] rounded px-2 py-1.5 border border-[#1F2A44]/70">
-                  <span className="text-[11px] text-slate-400">
-                    {showTechDetails ? 'REED-02' : 'Trasera'}
-                  </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10.5px] font-extrabold ${
-                      snapshot.door_rear_open
-                        ? 'bg-[#EF4444] text-white animate-noc-pulse'
-                        : 'bg-[#10B981]/20 text-[#10B981]'
-                    }`}
-                  >
-                    {snapshot.door_rear_open ? '¡ABIERTA!' : 'CERRADA'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Movimiento / Golpes */}
-            <div
-              className={`rounded-lg bg-[#131A2A] border p-2.5 flex flex-col justify-between ${
-                snapshot.vibration_status === 'critical'
-                  ? 'border-[#EF4444]'
-                  : snapshot.vibration_status === 'warning'
-                  ? 'border-[#F59E0B]/70'
-                  : 'border-[#1F2A44]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-200 tracking-wide uppercase">
-                  {showTechDetails ? 'MPU6050-01' : 'MOVIMIENTO'}
-                </span>
-                <Activity className={`w-4 h-4 ${vibColors.text}`} />
-              </div>
-
-              {showTechDetails ? (
-                <>
-                  <div className="flex items-baseline justify-between">
-                    <div className="flex items-baseline gap-1">
-                      <span
-                        className={`font-mono font-extrabold text-[26px] leading-none tabular-nums ${vibColors.text}`}
-                      >
-                        {snapshot.vibration_g.toFixed(2)}
-                      </span>
-                      <span className="font-mono text-[12px] text-slate-400">g</span>
-                    </div>
-                    <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${vibColors.badge}`}>
-                      {snapshot.vibration_status === 'critical'
-                        ? 'IMPACTO'
-                        : snapshot.vibration_status === 'warning'
-                        ? 'VIBRACIÓN'
-                        : 'ESTABLE'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1 text-center font-mono text-[10px] bg-[#0E1422] rounded px-1.5 py-1 border border-[#1F2A44]/70 tabular-nums text-slate-300">
-                    <span>X:{snapshot.vibration_axes.x.toFixed(2)}</span>
-                    <span>Y:{snapshot.vibration_axes.y.toFixed(2)}</span>
-                    <span>Z:{snapshot.vibration_axes.z.toFixed(2)}</span>
-                  </div>
-                </>
-              ) : (
-                <div className="flex-1 flex flex-col justify-center gap-1.5">
-                  <div className={`text-[18px] font-extrabold leading-tight ${vibColors.text}`}>
-                    {vibHuman.headline}
-                  </div>
-                  <div className="text-[11.5px] text-slate-300 bg-[#0E1422] rounded px-2 py-1 border border-[#1F2A44]/70">
-                    {vibHuman.sub}
-                  </div>
-                </div>
               )}
             </div>
+
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold shrink-0 ${
+                showTechDetails ? 'font-mono' : ''
+              } ${
+                diag.severity === 'critical'
+                  ? 'bg-[#EF4444] text-white'
+                  : isDark
+                  ? 'bg-white/10 text-slate-100'
+                  : diagColors.softBadge
+              }`}
+            >
+              {showTechDetails ? diag.cause_type : humanizeCauseType(diag.cause_type)}
+            </span>
           </div>
-        </section>
 
-        {/* ====================================================================
-            COLUMNA DERECHA (62% = 616px) — QUÉ PASA, PROGRAMAS Y AVISOS
-           ==================================================================== */}
-        <section className="flex-1 min-w-0 h-[536px] flex flex-col gap-[10px]">
-          {/* 1. Panel de Diagnóstico Inteligente (IA Explicable) */}
-          <div
-            className={`h-[164px] rounded-lg bg-[#131A2A] border p-3 flex flex-col justify-between ${
-              diag.severity === 'critical'
-                ? 'border-[#EF4444]'
-                : diag.severity === 'warning'
-                ? 'border-[#F59E0B]/70'
-                : 'border-[#1F2A44]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <BrainCircuit className={`w-4 h-4 shrink-0 ${diagColors.text}`} />
-                <span className="text-[11.5px] font-bold tracking-wide text-slate-200 uppercase">
-                  {showTechDetails
-                    ? 'IA EXPLICABLE · DIAGNÓSTICO TÉRMICO'
-                    : '¿QUÉ ESTÁ PASANDO? · ASISTENTE IA'}
-                </span>
-                {isAiLoading && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#38BDF8]/15 text-[#7DD3FC] text-[10px] font-semibold animate-noc-pulse">
-                    Analizando...
-                  </span>
-                )}
-              </div>
-
-              <span
-                className={`px-2 py-0.5 rounded text-[11px] font-extrabold shrink-0 ${
-                  showTechDetails ? 'font-mono' : ''
-                } ${diagColors.badge}`}
-              >
-                {showTechDetails ? diag.cause_type : humanizeCauseType(diag.cause_type)}
-              </span>
-            </div>
-
-            {/* Explicación clara en lenguaje humano */}
-            <p className="text-[13.5px] leading-[1.38] text-slate-100 font-medium line-clamp-3">
+          <div className="px-4 py-3 flex flex-col gap-2">
+            <p
+              className={`text-[13.5px] leading-relaxed font-medium ${
+                isDark ? 'text-slate-200' : 'text-slate-700'
+              }`}
+            >
               {diag.summary}
             </p>
 
-            {/* Causa principal / estado tranquilo */}
             <div
-              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-[11.5px] ${
+              className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-[11.5px] ${
                 !isNormalDiag
-                  ? `${diagColors.bg} ${diagColors.border}`
-                  : 'bg-[#0E1422] border-[#1F2A44]'
+                  ? isDark
+                    ? 'bg-[#EF4444]/10 border-[#EF4444]/35 text-slate-100'
+                    : `${diagColors.bg} ${diagColors.border}`
+                  : isDark
+                  ? 'bg-[#10B981]/10 border-[#10B981]/25 text-[#6EE7B7]'
+                  : 'bg-[#F0FDF9] border-[#CCFBF1] text-[#047857]'
               }`}
             >
               {diag.responsible_process ? (
                 <div className="flex items-center gap-2 min-w-0">
                   <Flame className={`w-3.5 h-3.5 shrink-0 ${diagColors.text}`} />
-                  <span className="text-slate-300 shrink-0">Causado por:</span>
-                  <span className="font-bold text-white truncate">
+                  <span className={isDark ? 'text-slate-300' : 'text-slate-600'}>Causado por:</span>
+                  <span className={`font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                     {showTechDetails
                       ? `${diag.responsible_process}${diag.responsible_pid ? ` (PID ${diag.responsible_pid})` : ''}`
                       : humanizeProcessName(diag.responsible_process)}
                   </span>
-                  {showTechDetails && (
-                    <span className="font-mono text-slate-300 shrink-0">
-                      @{diag.responsible_user || 'unknown'}
-                    </span>
-                  )}
                   {diag.responsible_is_root && (
-                    <span className="px-1.5 py-0.5 rounded bg-[#EF4444] text-white text-[10px] font-extrabold shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-[#EF4444] text-white text-[9.5px] font-extrabold shrink-0">
                       {showTechDetails ? 'ROOT' : 'ADMIN'}
                     </span>
                   )}
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 text-[#10B981] font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>
-                    {showTechDetails
-                      ? `SIN PROCESOS ANÓMALOS · HOST ${snapshot.source_host}`
-                      : 'Todo en orden · Ningún programa está causando problemas'}
-                  </span>
+                <div className="flex items-center gap-1.5 font-semibold">
+                  <CheckCircle2 className="w-4 h-4 text-[#10B981]" />
+                  <span>Todo tranquilo · El servidor trabaja con total normalidad</span>
                 </div>
               )}
 
               {showTechDetails && diag.confidence !== null && (
-                <span className="font-mono text-[10px] text-slate-300 shrink-0 tabular-nums">
+                <span className="font-mono text-[10px] font-bold opacity-80 shrink-0 tabular-nums">
                   CONF {Math.round(diag.confidence * 100)}%
                 </span>
               )}
             </div>
           </div>
+        </section>
 
-          {/* 2. Top 4 Programas Más Activos */}
-          <div className="h-[188px] rounded-lg bg-[#131A2A] border border-[#1F2A44] p-2.5 flex flex-col">
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-1.5">
-                <Terminal className="w-4 h-4 text-[#38BDF8]" />
-                <span className="text-[11.5px] font-bold tracking-wide text-slate-200 uppercase">
-                  {showTechDetails
-                    ? `TOP 4 PROCESOS · ${snapshot.source_host}`
-                    : 'PROGRAMAS QUE MÁS EXIGEN AL SERVIDOR'}
-                </span>
+        {/* ================================================================
+            2. FILA HERO: TEMPERATURA + GRÁFICA SUAVE | ANILLOS CPU / RAM
+           ================================================================ */}
+        <section className="grid grid-cols-12 gap-3.5">
+          {/* Izquierda (7 cols): Temperatura del Servidor + Curva en vivo */}
+          <div
+            className={`col-span-7 ${cardClass} p-3.5 flex flex-col justify-between ${
+              tempSeverity === 'critical' ? '!border-[#EF4444]' : ''
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-7 h-7 rounded-xl flex items-center justify-center ${
+                      tempSeverity === 'critical'
+                        ? 'bg-[#FEE2E2] text-[#DC2626]'
+                        : isDark
+                        ? 'bg-[#6D28D9]/25 text-[#A78BFA]'
+                        : 'bg-gradient-to-br from-[#EDE9FE] to-[#E0F2FE] text-[#6D28D9]'
+                    }`}
+                  >
+                    <Thermometer className="w-4 h-4" />
+                  </div>
+                  <span
+                    className={`text-[12px] font-bold uppercase tracking-wide ${
+                      isDark ? 'text-slate-200' : 'text-slate-700'
+                    }`}
+                  >
+                    {showTechDetails ? 'TEMP-01 · DS18B20' : 'Temperatura del servidor'}
+                  </span>
+                </div>
+
+                <div className="flex items-baseline gap-1.5 mt-2">
+                  <span
+                    className={`font-mono font-extrabold text-[44px] leading-none tracking-tight tabular-nums ${
+                      tempSeverity === 'critical'
+                        ? 'text-[#EF4444]'
+                        : tempSeverity === 'warning'
+                        ? 'text-[#F59E0B]'
+                        : isDark
+                        ? 'text-white'
+                        : 'text-[#1E1B4B]'
+                    }`}
+                  >
+                    {snapshot.server_temp_c.toFixed(1)}
+                  </span>
+                  <span className="font-mono text-[20px] font-bold text-slate-400">°C</span>
+                  <span
+                    className={`ml-2 px-2 py-0.5 rounded-full text-[11px] font-bold ${tempTrend.bg} ${tempTrend.color}`}
+                  >
+                    {tempTrend.text}
+                  </span>
+                </div>
               </div>
-              <span className="text-[10.5px] text-slate-400">
-                {showTechDetails
-                  ? `LOAD ${snapshot.host_telemetry.load_avg_1m.toFixed(2)} · [2] AUDITORÍA`
-                  : 'Tecla [2] Ver todos'}
-              </span>
+
+              <div className="text-right space-y-1">
+                <span
+                  className={`inline-block px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold ${
+                    tempSeverity === 'critical'
+                      ? 'bg-[#EF4444] text-white animate-noc-pulse'
+                      : isDark
+                      ? 'bg-[#10B981]/20 text-[#6EE7B7]'
+                      : tempColors.softBadge
+                  }`}
+                >
+                  {tempBadgeLabel}
+                </span>
+                <div className={`text-[10.5px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Límite seguro: {snapshot.threshold_crit_c}°C
+                </div>
+              </div>
             </div>
 
-            <div className="flex-1 overflow-hidden">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="text-[10px] font-semibold text-slate-400 border-b border-[#1F2A44] uppercase">
-                    {showTechDetails && <th className="py-1 w-[54px] font-mono">PID</th>}
-                    <th className="py-1">PROGRAMA</th>
-                    <th className="py-1 w-[138px]">{showTechDetails ? 'USUARIO' : 'PERMISOS'}</th>
-                    <th className="py-1 w-[116px] text-right">PROCESADOR</th>
-                    <th className="py-1 w-[72px] text-right">MEMORIA</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1F2A44]/60 text-[12.5px]">
-                  {top4Processes.map((proc) => {
-                    const cpuHot = proc.cpu_percent >= 50;
-                    const cpuWarm = proc.cpu_percent >= 25;
-                    return (
-                      <tr
-                        key={`${proc.pid}-${proc.process_name}`}
-                        className={cpuHot ? 'bg-[#EF4444]/10' : ''}
-                      >
-                        {showTechDetails && (
-                          <td className="py-1.5 font-mono text-[11.5px] text-slate-400 tabular-nums">
-                            {proc.pid}
-                          </td>
-                        )}
-                        <td className="py-1.5 font-bold text-slate-100 truncate max-w-[235px]">
-                          {showTechDetails
-                            ? proc.process_name
-                            : humanizeProcessName(proc.process_name)}
-                        </td>
-                        <td className="py-1.5">
-                          {showTechDetails ? (
-                            <div className="flex items-center gap-1.5 font-mono text-[11.5px]">
-                              <span className="text-slate-300 truncate max-w-[78px]">
-                                {proc.username}
-                              </span>
-                              {proc.is_root && (
-                                <span className="px-1.5 py-px rounded bg-[#EF4444] text-white text-[9px] font-extrabold leading-4">
-                                  ROOT
-                                </span>
-                              )}
-                            </div>
-                          ) : proc.is_root ? (
-                            <span className="px-2 py-0.5 rounded bg-[#EF4444] text-white text-[10px] font-extrabold">
-                              Administrador
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded bg-[#0E1422] border border-[#1F2A44] text-slate-300 text-[10.5px] font-medium">
-                              Sistema
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-1.5 text-right font-mono">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <div className="w-11 h-1.5 rounded bg-[#0E1422] overflow-hidden">
-                              <div
-                                className={`h-full ${
-                                  cpuHot
-                                    ? 'bg-[#EF4444]'
-                                    : cpuWarm
-                                    ? 'bg-[#F59E0B]'
-                                    : 'bg-[#10B981]'
-                                }`}
-                                style={{ width: `${Math.min(100, proc.cpu_percent)}%` }}
-                              />
-                            </div>
-                            <span
-                              className={`font-bold tabular-nums w-[44px] text-right ${
-                                cpuHot
-                                  ? 'text-[#EF4444]'
-                                  : cpuWarm
-                                  ? 'text-[#F59E0B]'
-                                  : 'text-slate-100'
-                              }`}
-                            >
-                              {proc.cpu_percent.toFixed(0)}%
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-1.5 text-right font-mono text-slate-200 tabular-nums">
-                          {proc.mem_percent.toFixed(0)}%
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {top4Processes.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={showTechDetails ? 5 : 4}
-                        className="py-6 text-center text-slate-500 text-[12px]"
-                      >
-                        Esperando datos de programas del servidor...
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+            {/* Gráfica suave en tiempo real */}
+            <div className="mt-1">
+              <AreaChart
+                values={tempValues}
+                labels={timeLabels}
+                min={22}
+                max={50}
+                threshold={42}
+                thresholdLabel="42°C Peligro"
+                strokeStart={chartStrokeStart}
+                strokeEnd={chartStrokeEnd}
+                fillTop={chartStrokeStart}
+                unit="°"
+                height={118}
+                isDark={isDark}
+              />
             </div>
           </div>
 
-          {/* 3. Últimos 3 Avisos */}
-          <div className="h-[164px] rounded-lg bg-[#131A2A] border border-[#1F2A44] p-2.5 flex flex-col">
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-[#F59E0B]" />
-                <span className="text-[11.5px] font-bold tracking-wide text-slate-200 uppercase">
-                  {showTechDetails ? 'ÚLTIMAS 3 ALERTAS · EVENTOS' : 'ÚLTIMOS AVISOS'}
+          {/* Derecha (5 cols): Anillos circulares de Rendimiento + Clima Sala */}
+          <div className={`col-span-5 ${cardClass} p-3.5 flex flex-col justify-between`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div
+                  className={`w-7 h-7 rounded-xl flex items-center justify-center ${
+                    isDark ? 'bg-[#0EA5E9]/20 text-[#38BDF8]' : 'bg-[#E0F2FE] text-[#0284C7]'
+                  }`}
+                >
+                  <Cpu className="w-4 h-4" />
+                </div>
+                <span
+                  className={`text-[12px] font-bold uppercase tracking-wide ${
+                    isDark ? 'text-slate-200' : 'text-slate-700'
+                  }`}
+                >
+                  Rendimiento
                 </span>
               </div>
-              <span className="text-[10.5px] text-slate-400">Tecla [3] Ver historial</span>
+              <span
+                className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                  isDark ? 'bg-[#1F2547] text-[#A78BFA]' : 'bg-[#EEF2FF] text-[#4F46E5]'
+                }`}
+              >
+                CPU {snapshot.host_telemetry.cpu_temp_c.toFixed(1)}°C
+              </span>
             </div>
 
-            <div className="flex-1 flex flex-col justify-between gap-1.5 overflow-hidden">
-              {last3Events.map((evt) => {
-                const sc = severityColors(evt.severity);
-                return (
-                  <div
-                    key={evt.id}
-                    className="h-[38px] bg-[#0E1422] border border-[#1F2A44] rounded flex items-center gap-2 pr-2.5 overflow-hidden"
+            {/* Dos anillos circulares grandes y limpios */}
+            <div className="grid grid-cols-2 gap-3 my-2">
+              <MetricRing
+                value={snapshot.host_telemetry.cpu_percent}
+                size={84}
+                strokeWidth={7.5}
+                startColor={snapshot.host_telemetry.cpu_percent >= 75 ? '#EF4444' : '#7C3AED'}
+                endColor={snapshot.host_telemetry.cpu_percent >= 75 ? '#F59E0B' : '#0EA5E9'}
+                isDark={isDark}
+                label="Procesador"
+                sublabel={snapshot.host_telemetry.cpu_percent >= 75 ? 'Muy exigido' : 'Uso normal'}
+              />
+
+              <MetricRing
+                value={snapshot.host_telemetry.mem_percent}
+                size={84}
+                strokeWidth={7.5}
+                startColor="#0EA5E9"
+                endColor="#10B981"
+                isDark={isDark}
+                label="Memoria"
+                sublabel="RAM activa"
+              />
+            </div>
+
+            {/* Franja inferior: Clima de la sala */}
+            <div className={`grid grid-cols-2 gap-2 pt-2.5 border-t ${isDark ? 'border-[#252C52]' : 'border-[#EDF1F8]'}`}>
+              <div className={`rounded-xl border px-2.5 py-1.5 flex items-center justify-between ${insetClass}`}>
+                <span className="text-[11px] text-slate-400">Sala</span>
+                <span className={`font-mono font-extrabold text-[14px] tabular-nums ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                  {snapshot.ambient_temp_c.toFixed(1)}°C
+                </span>
+              </div>
+              <div className={`rounded-xl border px-2.5 py-1.5 flex items-center justify-between ${insetClass}`}>
+                <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                  <Droplets className="w-3 h-3 text-[#0EA5E9]" />
+                  Hum.
+                </span>
+                <span className="font-mono font-extrabold text-[14px] text-[#0EA5E9] tabular-nums">
+                  {Math.round(snapshot.ambient_humidity_pct)}%
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================
+            3. FILA HARDWARE Y SEGURIDAD FÍSICA (3 TARJETAS LIMPIAS)
+           ================================================================ */}
+        <section className="grid grid-cols-3 gap-3.5">
+          {/* Ventiladores */}
+          <div className={`${cardClass} p-3 flex flex-col justify-between gap-2`}>
+            <div className="flex items-center justify-between">
+              <span className={`text-[11.5px] font-bold uppercase ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                Ventiladores
+              </span>
+              <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${isDark ? 'bg-[#10B981]/20 text-[#34D399]' : 'bg-[#D1FAE5] text-[#059669]'}`}>
+                <Fan className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${insetClass}`}>
+                <span className="text-[11px] text-slate-400">{showTechDetails ? 'FAN-01' : 'Entrada'}</span>
+                {showTechDetails ? (
+                  <span className={`font-mono font-bold text-[13px] tabular-nums ${fan1Human.color}`}>
+                    {snapshot.fan1_rpm} RPM
+                  </span>
+                ) : (
+                  <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${fan1Human.pillBg} ${fan1Human.color}`}>
+                    {fan1Human.label}
+                  </span>
+                )}
+              </div>
+              <div className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${insetClass}`}>
+                <span className="text-[11px] text-slate-400">{showTechDetails ? 'FAN-02' : 'Salida'}</span>
+                {showTechDetails ? (
+                  <span className={`font-mono font-bold text-[13px] tabular-nums ${fan2Human.color}`}>
+                    {snapshot.fan2_rpm} RPM
+                  </span>
+                ) : (
+                  <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${fan2Human.pillBg} ${fan2Human.color}`}>
+                    {fan2Human.label}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Puertas del gabinete */}
+          <div
+            className={`${cardClass} p-3 flex flex-col justify-between gap-2 ${
+              anyDoorOpen ? '!border-[#EF4444]' : ''
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`text-[11.5px] font-bold uppercase ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                {showTechDetails ? 'Puertas · REED' : 'Puertas'}
+              </span>
+              <div
+                className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                  anyDoorOpen
+                    ? 'bg-[#FEE2E2] text-[#DC2626] animate-noc-pulse'
+                    : isDark
+                    ? 'bg-[#10B981]/20 text-[#34D399]'
+                    : 'bg-[#D1FAE5] text-[#059669]'
+                }`}
+              >
+                {anyDoorOpen ? <DoorOpen className="w-3.5 h-3.5" /> : <DoorClosed className="w-3.5 h-3.5" />}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${insetClass}`}>
+                <span className="text-[11px] text-slate-400">{showTechDetails ? 'REED-01' : 'Frontal'}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${
+                    snapshot.door_front_open
+                      ? 'bg-[#EF4444] text-white'
+                      : 'bg-[#D1FAE5] text-[#047857]'
+                  }`}
+                >
+                  {snapshot.door_front_open ? '¡ABIERTA!' : 'Cerrada'}
+                </span>
+              </div>
+              <div className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${insetClass}`}>
+                <span className="text-[11px] text-slate-400">{showTechDetails ? 'REED-02' : 'Trasera'}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${
+                    snapshot.door_rear_open
+                      ? 'bg-[#EF4444] text-white'
+                      : 'bg-[#D1FAE5] text-[#047857]'
+                  }`}
+                >
+                  {snapshot.door_rear_open ? '¡ABIERTA!' : 'Cerrada'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Estabilidad + Onda de pulso morada estilo logo Sentinel */}
+          <div className={`${cardClass} p-3 flex flex-col justify-between gap-1`}>
+            <div className="flex items-center justify-between">
+              <span className={`text-[11.5px] font-bold uppercase ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                {showTechDetails ? 'MPU6050-01' : 'Estabilidad'}
+              </span>
+              <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${isDark ? 'bg-[#7C3AED]/25 text-[#A78BFA]' : 'bg-[#EDE9FE] text-[#6D28D9]'}`}>
+                <Activity className="w-3.5 h-3.5" />
+              </div>
+            </div>
+
+            <PulseWave
+              vibrationG={snapshot.vibration_g}
+              status={snapshot.vibration_status}
+              isDark={isDark}
+            />
+
+            <div className="flex items-center justify-between">
+              <span className={`text-[12px] font-extrabold ${vibColors.text}`}>
+                {vibHuman.headline}
+              </span>
+              <span className="font-mono text-[10.5px] text-slate-400 tabular-nums">
+                {showTechDetails ? `${snapshot.vibration_g.toFixed(2)} g` : 'Firme'}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================
+            4. SECCIÓN DESPLAZABLE (CON RUEDITA): PROGRAMAS CLICABLES
+           ================================================================ */}
+        <section className={`${cardClass} p-4`}>
+          <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center gap-2">
+              <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isDark ? 'bg-[#7C3AED]/25 text-[#A78BFA]' : 'bg-[#EDE9FE] text-[#6D28D9]'}`}>
+                <Terminal className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className={`text-[12.5px] font-extrabold uppercase tracking-wide ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                  Programas que más trabajan
+                </h3>
+                <p className="text-[10.5px] text-slate-400">
+                  Haz clic en cualquier programa para ver su detalle técnico
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSelectView(2)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#4F46E5] hover:bg-[#EEF2FF] transition-colors cursor-pointer"
+            >
+              <span>Ver todos</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            {top4Processes.map((proc) => {
+              const isOpen = expandedPid === proc.pid;
+              const cpuHot = proc.cpu_percent >= 50;
+              const cpuWarm = proc.cpu_percent >= 25;
+              return (
+                <div
+                  key={`${proc.pid}-${proc.process_name}`}
+                  className={`rounded-xl border transition-colors ${
+                    cpuHot
+                      ? isDark
+                        ? 'bg-[#EF4444]/10 border-[#EF4444]/35'
+                        : 'bg-[#FEF2F2] border-[#FECACA]'
+                      : insetClass
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedPid(isOpen ? null : proc.pid)}
+                    className="w-full px-3 py-2 flex items-center justify-between gap-3 text-left cursor-pointer"
                   >
-                    <div className={`w-1.5 self-stretch shrink-0 ${sc.bar}`} />
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      {isOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      )}
+                      <span className={`text-[12.5px] font-bold truncate ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                        {showTechDetails ? proc.process_name : humanizeProcessName(proc.process_name)}
+                      </span>
+                      {proc.is_root ? (
+                        <span className="px-2 py-0.5 rounded-full bg-[#EF4444] text-white text-[9.5px] font-extrabold shrink-0">
+                          {showTechDetails ? 'ROOT' : 'Admin'}
+                        </span>
+                      ) : (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[9.5px] font-semibold shrink-0 ${
+                            isDark ? 'bg-white/10 text-slate-300' : 'bg-[#EEF2FF] text-[#4338CA]'
+                          }`}
+                        >
+                          Sistema
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0 font-mono text-[12px]">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-20 h-2 rounded-full overflow-hidden ${isDark ? 'bg-[#242B4D]' : 'bg-[#E5ECF8]'}`}>
+                          <div
+                            className={`h-full rounded-full ${
+                              cpuHot
+                                ? 'bg-gradient-to-r from-[#EF4444] to-[#DC2626]'
+                                : cpuWarm
+                                ? 'bg-gradient-to-r from-[#F59E0B] to-[#D97706]'
+                                : 'bg-gradient-to-r from-[#7C3AED] to-[#0EA5E9]'
+                            }`}
+                            style={{ width: `${Math.min(100, proc.cpu_percent)}%` }}
+                          />
+                        </div>
+                        <span
+                          className={`font-extrabold tabular-nums w-[40px] text-right ${
+                            cpuHot
+                              ? 'text-[#EF4444]'
+                              : cpuWarm
+                              ? 'text-[#F59E0B]'
+                              : isDark
+                              ? 'text-slate-100'
+                              : 'text-slate-700'
+                          }`}
+                        >
+                          {proc.cpu_percent.toFixed(0)}%
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 tabular-nums w-[54px] text-right">
+                        RAM {proc.mem_percent.toFixed(0)}%
+                      </span>
+                    </div>
+                  </button>
+
+                  {isOpen && (
+                    <div
+                      className={`px-8 pb-2.5 pt-1 border-t text-[11px] space-y-1 ${
+                        isDark ? 'border-[#252C52] text-slate-300' : 'border-[#E6ECF7] text-slate-600'
+                      }`}
+                    >
+                      <div>
+                        <strong>¿Qué hace?:</strong>{' '}
+                        {proc.purpose_inferred || 'Servicio interno del sistema Debian'}
+                      </div>
+                      <div className="font-mono text-[10.5px] text-slate-400 flex flex-wrap gap-x-4 gap-y-0.5">
+                        <span>Proceso: {proc.process_name}</span>
+                        <span>PID: {proc.pid}</span>
+                        <span>Usuario: {proc.username}</span>
+                        <span>
+                          Disco: {(proc.io_read_mb + proc.io_write_mb).toFixed(1)} MB
+                        </span>
+                      </div>
+                      {proc.command_line && (
+                        <div className="font-mono text-[10px] text-slate-400 truncate">
+                          Comando: {proc.command_line}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* ================================================================
+            5. ÚLTIMOS AVISOS (CLICABLES PARA VER MOTIVO COMPLETO)
+           ================================================================ */}
+        <section className={`${cardClass} p-4`}>
+          <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center gap-2">
+              <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isDark ? 'bg-[#0EA5E9]/20 text-[#38BDF8]' : 'bg-[#E0F2FE] text-[#0284C7]'}`}>
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className={`text-[12.5px] font-extrabold uppercase tracking-wide ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                  Últimos avisos
+                </h3>
+                <p className="text-[10.5px] text-slate-400">
+                  Haz clic en un aviso para ver por qué ocurrió
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSelectView(3)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#4F46E5] hover:bg-[#EEF2FF] transition-colors cursor-pointer"
+            >
+              <span>Historial y 11 sensores</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {last3Events.map((evt) => {
+              const sc = severityColors(evt.severity);
+              const isOpen = expandedEventId === evt.id;
+              return (
+                <div
+                  key={evt.id}
+                  className={`rounded-xl border transition-colors ${
+                    evt.severity === 'critical'
+                      ? isDark
+                        ? 'bg-[#EF4444]/10 border-[#EF4444]/35'
+                        : 'bg-[#FEF2F2] border-[#FECACA]'
+                      : evt.severity === 'warning'
+                      ? isDark
+                        ? 'bg-[#F59E0B]/10 border-[#F59E0B]/35'
+                        : 'bg-[#FFFBEB] border-[#FDE68A]'
+                      : insetClass
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedEventId(isOpen ? null : evt.id)}
+                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left cursor-pointer"
+                  >
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${sc.badge}`}
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold shrink-0 ${
+                        evt.severity === 'critical' ? 'bg-[#EF4444] text-white' : sc.softBadge
+                      }`}
                     >
                       {evt.severity === 'critical'
                         ? 'PELIGRO'
@@ -646,29 +706,51 @@ export const NocOverview: React.FC<NocOverviewProps> = React.memo(
                         ? 'AVISO'
                         : 'BIEN'}
                     </span>
-                    {showTechDetails && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#131A2A] border border-[#1F2A44] font-mono text-[10px] font-bold text-slate-200 tabular-nums shrink-0">
-                        RISK {evt.risk_score}
-                      </span>
-                    )}
-                    <span className="text-[12.5px] text-slate-100 font-medium truncate flex-1">
+                    <span className={`text-[12px] font-medium flex-1 truncate ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
                       {evt.description}
                     </span>
                     <span className="font-mono text-[10.5px] text-slate-400 tabular-nums shrink-0">
                       {formatTimeShort(evt.timestamp)}
                     </span>
-                  </div>
-                );
-              })}
-              {last3Events.length === 0 && (
-                <div className="flex-1 flex items-center justify-center text-[12.5px] text-slate-400">
-                  Sin avisos pendientes. Todo funciona bien.
+                    {isOpen ? (
+                      <ChevronUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    )}
+                  </button>
+
+                  {isOpen && evt.root_cause_analysis && (
+                    <div
+                      className={`px-3.5 pb-2.5 pt-1.5 border-t text-[11.5px] space-y-1 ${
+                        isDark ? 'border-white/10 text-slate-300' : 'border-[#E6ECF7] text-slate-600'
+                      }`}
+                    >
+                      <div>
+                        <strong className="text-[#7C3AED]">Motivo:</strong>{' '}
+                        {evt.root_cause_analysis.summary}
+                      </div>
+                      {evt.root_cause_analysis.details.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-0.5">
+                          {evt.root_cause_analysis.details.map((d) => (
+                            <span
+                              key={`${evt.id}-${d.label}`}
+                              className={`px-2 py-0.5 rounded-md font-mono text-[10px] ${
+                                isDark ? 'bg-white/10 text-slate-200' : 'bg-white border border-[#E2E8F4] text-slate-600'
+                              }`}
+                            >
+                              {d.label}: {d.value}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              );
+            })}
           </div>
         </section>
-      </main>
+      </div>
     );
   }
 );

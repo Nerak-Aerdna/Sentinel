@@ -4,6 +4,17 @@ export type CoolingProfile = 'ECO' | 'NORMAL' | 'TURBO' | 'AUTOMÁTICO';
 
 export type ViewId = 1 | 2 | 3;
 
+export type ThemeMode = 'light' | 'dark';
+
+export interface HistoryPoint {
+  time: string;
+  serverTemp: number;
+  cpuTemp: number;
+  cpuPercent: number;
+  memPercent: number;
+  vibrationG: number;
+}
+
 export interface NetConnection {
   id: string;
   pid: number;

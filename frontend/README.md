@@ -24,6 +24,7 @@ Frontend de supervisión en tiempo real estilo NOC diseñado para ejecutarse en 
 | `R` | Activar / desactivar rotación automática (cada 15 s) |
 | `M` | Silenciar / activar alertas de audio HDMI |
 | `I` | Mostrar / ocultar **Detalle técnico** (códigos de sensor, `PID`, `RPM`, `g`, `RISK`, `I/O MB`) |
+| `L` | Cambiar entre **Tema Blanco Frío** (por defecto) y **Tema Oscuro Neón** |
 | `D` | Activar / desactivar Modo Demo manual |
 | `T` | *(En Modo Demo)* Forzar / liberar simulación instantánea de pico térmico crítico |
 

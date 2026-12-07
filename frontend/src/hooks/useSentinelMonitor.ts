@@ -1,13 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_CONFIG, fetchDashboardStatus, fetchExplainTemperature } from '../services/api';
 import { generateDemoSnapshot } from '../services/demoData';
-import type { DashboardSnapshot, ViewId } from '../types/sentinel';
+import type { DashboardSnapshot, HistoryPoint, ThemeMode, ViewId } from '../types/sentinel';
 import { hdmiAudio } from '../utils/audioAlert';
 
 const ROTATION_INTERVAL_SEC = 15;
+const MAX_HISTORY_POINTS = 24;
+
+function buildInitialHistory(seed: DashboardSnapshot): HistoryPoint[] {
+  const now = Date.now();
+  const points: HistoryPoint[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const t = new Date(now - i * 3000).toTimeString().slice(0, 8);
+    const wave = Math.sin(i * 0.6) * 0.9;
+    points.push({
+      time: t,
+      serverTemp: Number((seed.server_temp_c - 0.6 + wave).toFixed(1)),
+      cpuTemp: Number((seed.host_telemetry.cpu_temp_c - 0.8 + wave * 1.2).toFixed(1)),
+      cpuPercent: Math.max(5, Math.min(100, Number((seed.host_telemetry.cpu_percent + wave * 4).toFixed(1)))),
+      memPercent: Math.max(10, Math.min(100, Number((seed.host_telemetry.mem_percent + wave * 1.1).toFixed(1)))),
+      vibrationG: Number(Math.max(0.01, seed.vibration_g + Math.abs(wave) * 0.015).toFixed(2)),
+    });
+  }
+  return points;
+}
 
 export interface SentinelMonitorState {
   snapshot: DashboardSnapshot;
+  history: HistoryPoint[];
   isOnline: boolean;
   isDemoMode: boolean;
   isManualDemo: boolean;
@@ -18,21 +38,25 @@ export interface SentinelMonitorState {
   rotationSecondsLeft: number;
   isMuted: boolean;
   showTechDetails: boolean;
+  theme: ThemeMode;
   hasCriticalAlert: boolean;
+  showCriticalPopup: boolean;
   clockText: string;
   forceDemoSpike: boolean;
   setActiveView: (v: ViewId) => void;
   toggleAutoRotate: () => void;
   toggleMute: () => void;
   toggleTechDetails: () => void;
+  toggleTheme: () => void;
   toggleDemoMode: () => void;
   toggleDemoSpike: () => void;
+  dismissCriticalPopup: () => void;
 }
 
 export function useSentinelMonitor(): SentinelMonitorState {
-  const [snapshot, setSnapshot] = useState<DashboardSnapshot>(() =>
-    generateDemoSnapshot(0, false)
-  );
+  const [initialSeed] = useState<DashboardSnapshot>(() => generateDemoSnapshot(0, false));
+  const [snapshot, setSnapshot] = useState<DashboardSnapshot>(initialSeed);
+  const [history, setHistory] = useState<HistoryPoint[]>(() => buildInitialHistory(initialSeed));
   const [isOnline, setIsOnline] = useState(false);
   const [isManualDemo, setIsManualDemo] = useState(false);
   const [isDemoFallback, setIsDemoFallback] = useState(false);
@@ -44,6 +68,8 @@ export function useSentinelMonitor(): SentinelMonitorState {
   const [rotationSecondsLeft, setRotationSecondsLeft] = useState(ROTATION_INTERVAL_SEC);
   const [isMuted, setIsMuted] = useState(false);
   const [showTechDetails, setShowTechDetails] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [dismissedIncidentKey, setDismissedIncidentKey] = useState<string | null>(null);
   const [clockText, setClockText] = useState(() => new Date().toTimeString().slice(0, 8));
 
   const demoTickRef = useRef(0);
@@ -73,12 +99,73 @@ export function useSentinelMonitor(): SentinelMonitorState {
     snapshot.server_temp_c >= API_CONFIG.aiTriggerTempC ||
     snapshot.door_front_open ||
     snapshot.door_rear_open ||
+    snapshot.vibration_status === 'critical' ||
     snapshot.recent_events.some((e) => e.severity === 'critical');
+
+  const latestCriticalEvtId =
+    snapshot.recent_events.find((e) => e.severity === 'critical')?.id ?? 'none';
+
+  const criticalIncidentKey = hasCriticalAlert
+    ? [
+        snapshot.server_temp_c >= API_CONFIG.aiTriggerTempC ? 'TEMP_CRIT' : '',
+        snapshot.door_front_open ? 'DOOR1' : '',
+        snapshot.door_rear_open ? 'DOOR2' : '',
+        snapshot.vibration_status === 'critical' ? 'IMPACT' : '',
+        latestCriticalEvtId,
+      ]
+        .filter(Boolean)
+        .join('|')
+    : null;
+
+  const showCriticalPopup =
+    criticalIncidentKey !== null && criticalIncidentKey !== dismissedIncidentKey;
 
   const rotationPausedByCritical = autoRotate && hasCriticalAlert;
 
-  // Emite alerta sonora HDMI únicamente ante eventos critical nuevos
-  const processCriticalAudio = useCallback((next: DashboardSnapshot) => {
+  // Si la emergencia desaparece, limpia el cierre manual para volver a saltar en la próxima
+  useEffect(() => {
+    if (!hasCriticalAlert && dismissedIncidentKey !== null) {
+      setDismissedIncidentKey(null);
+    }
+  }, [hasCriticalAlert, dismissedIncidentKey]);
+
+  // Suena de inmediato cuando salta la alerta grave y repite cada 12 s mientras no se cierre
+  useEffect(() => {
+    if (!showCriticalPopup || isMuted) return;
+    hdmiAudio.playCriticalChime(false, true);
+    const repeatId = window.setInterval(() => {
+      if (!isMutedRef.current) {
+        hdmiAudio.playCriticalChime(false, true);
+      }
+    }, 12000);
+    return () => window.clearInterval(repeatId);
+  }, [showCriticalPopup, criticalIncidentKey, isMuted]);
+
+  const dismissCriticalPopup = useCallback(() => {
+    hdmiAudio.unlock();
+    if (criticalIncidentKey) {
+      setDismissedIncidentKey(criticalIncidentKey);
+    }
+  }, [criticalIncidentKey]);
+
+  // Emite alerta sonora HDMI únicamente ante eventos critical nuevos y registra historial
+  const pushSnapshot = useCallback((next: DashboardSnapshot) => {
+    setSnapshot(next);
+    setHistory((prev) => {
+      const point: HistoryPoint = {
+        time: (next.rtc_time || new Date().toTimeString()).slice(0, 8),
+        serverTemp: next.server_temp_c,
+        cpuTemp: next.host_telemetry.cpu_temp_c,
+        cpuPercent: next.host_telemetry.cpu_percent,
+        memPercent: next.host_telemetry.mem_percent,
+        vibrationG: next.vibration_g,
+      };
+      const updated = [...prev, point];
+      return updated.length > MAX_HISTORY_POINTS
+        ? updated.slice(updated.length - MAX_HISTORY_POINTS)
+        : updated;
+    });
+
     const newCriticalEvents = next.recent_events.filter(
       (evt) => evt.severity === 'critical' && !seenCriticalIdsRef.current.has(evt.id)
     );
@@ -90,7 +177,6 @@ export function useSentinelMonitor(): SentinelMonitorState {
       hdmiAudio.playCriticalChime(isMutedRef.current);
     }
 
-    // Mantiene el Set acotado para consumo mínimo de memoria en RPi 4
     if (seenCriticalIdsRef.current.size > 120) {
       const keep = Array.from(seenCriticalIdsRef.current).slice(-60);
       seenCriticalIdsRef.current = new Set(keep);
@@ -114,8 +200,7 @@ export function useSentinelMonitor(): SentinelMonitorState {
         prevTempRef.current = demo.server_temp_c;
         if (!active) return;
         setIsOnline(false);
-        setSnapshot(demo);
-        processCriticalAudio(demo);
+        pushSnapshot(demo);
         return;
       }
 
@@ -127,7 +212,6 @@ export function useSentinelMonitor(): SentinelMonitorState {
         setIsOnline(true);
         setIsDemoFallback(false);
 
-        // Disparo automático de IA Explicable sin esperar interacción del usuario
         const shouldExplainAi =
           live.server_temp_c >= API_CONFIG.aiTriggerTempC ||
           (live.thermal_diagnosis.cause_type !== '' &&
@@ -158,10 +242,8 @@ export function useSentinelMonitor(): SentinelMonitorState {
         }
 
         if (!active) return;
-        setSnapshot(live);
-        processCriticalAudio(live);
+        pushSnapshot(live);
       } catch {
-        // Fallback automático a Modo Demo si el backend no responde
         if (!active) return;
         demoTickRef.current += 1;
         const fallback = generateDemoSnapshot(
@@ -173,8 +255,7 @@ export function useSentinelMonitor(): SentinelMonitorState {
         setIsOnline(false);
         setIsDemoFallback(true);
         setIsAiLoading(false);
-        setSnapshot(fallback);
-        processCriticalAudio(fallback);
+        pushSnapshot(fallback);
       }
     };
 
@@ -187,7 +268,7 @@ export function useSentinelMonitor(): SentinelMonitorState {
       active = false;
       window.clearInterval(timer);
     };
-  }, [processCriticalAudio, isManualDemo]);
+  }, [pushSnapshot, isManualDemo]);
 
   // Reloj RTC en vivo cada 1 segundo
   useEffect(() => {
@@ -253,12 +334,18 @@ export function useSentinelMonitor(): SentinelMonitorState {
     setShowTechDetails((prev) => !prev);
   }, []);
 
+  const toggleTheme = useCallback(() => {
+    hdmiAudio.unlock();
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
+
   const toggleDemoMode = useCallback(() => {
     hdmiAudio.unlock();
     setIsManualDemo((prev) => {
       const next = !prev;
       if (!next) {
         setForceDemoSpike(false);
+        forceDemoSpikeRef.current = false;
       }
       return next;
     });
@@ -269,22 +356,31 @@ export function useSentinelMonitor(): SentinelMonitorState {
     const nextSpike = !forceDemoSpikeRef.current;
     forceDemoSpikeRef.current = nextSpike;
     setForceDemoSpike(nextSpike);
+    if (nextSpike) {
+      setDismissedIncidentKey(null);
+    }
     demoTickRef.current += 1;
-    setSnapshot((curr) => {
-      const next = generateDemoSnapshot(demoTickRef.current, nextSpike, curr.server_temp_c);
-      prevTempRef.current = next.server_temp_c;
-      processCriticalAudio(next);
-      return next;
-    });
-  }, [processCriticalAudio]);
+    const next = generateDemoSnapshot(demoTickRef.current, nextSpike, prevTempRef.current);
+    prevTempRef.current = next.server_temp_c;
+    pushSnapshot(next);
+    if (nextSpike && !isMutedRef.current) {
+      hdmiAudio.playCriticalChime(false, true);
+    }
+  }, [pushSnapshot]);
 
-  // Atajos de teclado globales (1, 2, 3, ←/→, R, M, D y T para simular pico en Demo)
+  // Atajos de teclado globales (1, 2, 3, ←/→, R, M, I, L, D, T y Escape para cerrar alerta)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       hdmiAudio.unlock();
 
       switch (e.key) {
+        case 'Escape':
+          if (showCriticalPopup) {
+            e.preventDefault();
+            dismissCriticalPopup();
+          }
+          break;
         case '1':
           e.preventDefault();
           setActiveView(1);
@@ -322,6 +418,11 @@ export function useSentinelMonitor(): SentinelMonitorState {
           e.preventDefault();
           toggleTechDetails();
           break;
+        case 'l':
+        case 'L':
+          e.preventDefault();
+          toggleTheme();
+          break;
         case 'd':
         case 'D':
           e.preventDefault();
@@ -346,13 +447,17 @@ export function useSentinelMonitor(): SentinelMonitorState {
     toggleAutoRotate,
     toggleMute,
     toggleTechDetails,
+    toggleTheme,
     toggleDemoMode,
     toggleDemoSpike,
     isDemoFallback,
+    showCriticalPopup,
+    dismissCriticalPopup,
   ]);
 
   return {
     snapshot,
+    history,
     isOnline,
     isDemoMode,
     isManualDemo,
@@ -363,14 +468,18 @@ export function useSentinelMonitor(): SentinelMonitorState {
     rotationSecondsLeft,
     isMuted,
     showTechDetails,
+    theme,
     hasCriticalAlert,
+    showCriticalPopup,
     clockText,
     forceDemoSpike,
     setActiveView,
     toggleAutoRotate,
     toggleMute,
     toggleTechDetails,
+    toggleTheme,
     toggleDemoMode,
     toggleDemoSpike,
+    dismissCriticalPopup,
   };
 }
